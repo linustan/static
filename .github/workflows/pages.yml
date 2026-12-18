@@ -21,16 +21,30 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          ref: main
       - name: Configure Pages
         uses: actions/configure-pages@v5
+      - name: Download site source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p site "$RUNNER_TEMP/site-source"
+          curl --fail --location --silent --show-error \
+            --header "Authorization: Bearer $GH_TOKEN" \
+            --header "Accept: application/vnd.github+json" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/zipball/$GITHUB_REF_NAME" \
+            --output "$RUNNER_TEMP/site-source.zip"
+          unzip -q "$RUNNER_TEMP/site-source.zip" -d "$RUNNER_TEMP/site-source"
+          source_dir="$(find "$RUNNER_TEMP/site-source" -mindepth 1 -maxdepth 1 -type d -print -quit)"
+          if [ -z "$source_dir" ]; then
+            echo "Repository archive contains no source directory" >&2
+            exit 1
+          fi
+          cp -a "$source_dir/." site/
+          rm -rf site/.github
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: .
+          path: ./site
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
